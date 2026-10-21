@@ -1,0 +1,36 @@
+{#- Шаблон контроллеров. На каждый тег контракта создаётся:
+    1) абстрактный класс <Тег>Api — его методы обязан реализовать app/;
+    2) функция <тег>_router — маршруты FastAPI, которые вызывают эти методы. -#}
+{{ imports }}
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+
+from fastapi import APIRouter, Depends
+
+{% for tag, ops in operations | groupby('tags.0') %}
+class {{ tag }}Api(ABC):
+{% for op in ops %}
+    @abstractmethod
+    async def {{ op.function_name }}(self{% if op.security %}, user{% endif %}{% for a in op.arguments_list %}, {{ a.name }}: {{ a.type_hint }}{% endfor %}): ...
+{% endfor %}
+
+def {{ tag | lower }}_router(api: {{ tag }}Api, authorize: Callable) -> APIRouter:
+    router = APIRouter()
+{% for op in ops %}
+{% set code = op.responses.keys() | sort | first %}
+{% set model = op.additional_responses.get(code, {}).get('model') or op.response %}
+    @router.{{ op.type }}('{{ op.path }}', status_code={{ code }}, response_model={{ model }})
+    async def {{ op.function_name }}(
+        *,
+{% for a in op.arguments_list %}
+        {{ a.name }}: {{ a.type_hint }}{% if not a.required %} = {{ a.default }}{% endif %},
+{% endfor %}
+{% if op.security %}
+        user=Depends(authorize('{{ op.operationId }}')),
+{% endif %}
+    ):
+        return await api.{{ op.function_name }}({% if op.security %}user, {% endif %}{{ op.arguments_list | map(attribute='name') | join(', ') }})
+{% endfor %}
+    return router
+
+{% endfor %}

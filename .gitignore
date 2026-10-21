@@ -1,0 +1,6 @@
+# код, сгенерированный из openapi/openapi.yaml
+generated/
+
+__pycache__/
+*.pyc
+.venv/
